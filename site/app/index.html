@@ -15,35 +15,20 @@
     } }
   </script>
   <link rel="modulepreload" href="./vendor/anentrypoint-design/247420.js">
-  <style>
-    html, body { height: 100%; margin: 0; }
-    body { display: flex; flex-direction: column; overflow: hidden; }
-    #tabbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid currentColor; font-size: 14px; }
-    #tabbar button { font: inherit; padding: 4px 10px; background: none; border: 1px solid transparent; color: inherit; cursor: pointer; }
-    #tabbar button[aria-selected="true"] { border-color: currentColor; }
-    .tab-group { display: inline-flex; align-items: center; }
-    .tab-close { padding: 4px 6px; }
-    .tab-status { opacity: 0.7; font-size: 12px; }
-    .tab-note { margin-left: auto; opacity: 0.8; font-size: 12px; }
-    #workspace { position: relative; flex: 1; min-height: 0; }
-    .shell-view { position: absolute; inset: 0; overflow: auto; }
-    .shell-view[data-active="false"] { visibility: hidden; pointer-events: none; }
-    #term-host { overflow: hidden; background: #0b0e14; }
-    .term-pane { position: absolute; inset: 0; padding: 8px; }
-    .term-pane[data-active="false"] { visibility: hidden; pointer-events: none; }
-    .files-view { display: flex; height: 100%; }
-    .files-main { flex: 1; min-width: 0; overflow: auto; }
-    .files-pane { flex: 0 0 42%; min-width: 320px; overflow: auto; border-left: 1px solid currentColor; }
-  </style>
+  <link rel="stylesheet" href="./app.css">
 </head>
 <body>
-  <nav id="tabbar" role="tablist" aria-label="Files and terminals"></nav>
+  <header id="topbar">
+    <nav id="tabbar" role="tablist" aria-label="Files and terminals"></nav>
+    <div id="tools" role="toolbar" aria-label="Tools"></div>
+  </header>
   <main id="workspace">
     <section id="files-root" class="shell-view" data-active="true" aria-label="Files">
       <div class="boot-splash" role="status">loading agentgui…</div>
     </section>
     <section id="term-host" class="shell-view" data-active="false" aria-label="Terminals"></section>
   </main>
+  <div id="overlay-root" aria-live="off"></div>
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>

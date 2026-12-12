@@ -46,6 +46,7 @@ Modelled on AnEntrypoint/sharesies. Keep these properties when changing it:
 - Names must pass `sanitizeEntryName`. Upload, mkdir, rename and list bodies are scanned by `SECRET_RE` before being echoed to logs or responses.
 - Non-ASCII download names use RFC 5987 `Content-Disposition`.
 - After touching any mutation route, run `node scripts/validate-mutations.mjs` against a running server (`PASSWORD` honoured).
+- `/api/list` with no `dir` lands in `STARTUP_CWD` when set and allowed, otherwise the first allowed root. `POST /api/terminal/sessions` accepts a `cwd` that is confined to the allowed roots (a forbidden one is ignored), which is how Files opens a terminal in the current folder.
 - Default allowed roots still include `~/.claude/projects` (leftover from the chat app); `FS_ROOTS` and `STARTUP_CWD` widen them. Changing that default is a product decision.
 
 ## Client (site/app)
@@ -56,7 +57,14 @@ Modelled on AnEntrypoint/sharesies. Keep these properties when changing it:
 - Keyed-children rule (webjsx): mixing keyed VElements with null, strings or numbers in one children array crashes `applyDiff` with "reading 'key'". Build the array and `.filter(Boolean)` it. A component that switches between two different child shapes at one slot needs a distinct key on each branch.
 - The `C` destructure in app.js must list every kit component the code calls.
 - Status words are ASCII (live, connecting, exited, disconnected). No decorative glyphs in GUI output. Middot and ellipsis are fine.
-- Per-viewer state (open terminal sids, file prefs) lives in localStorage behind try/catch. Nothing that must persist reliably lives there.
+- Styles live in `site/app/app.css` (the CSP allows inline styles, but keep them out of the HTML). Chrome colours come from the kit variables (`--bg`, `--fg`, `--accent`); the terminal palette comes from `js/theme.js`, which also owns the auto/light/dark mode and sets `--term-bg`. Never hard-code a terminal colour elsewhere.
+- Tab bar (`js/tabbar.js`) is plain DOM that is rebuilt on every `render`. While a tab is being renamed, renders are deferred, or the input would be destroyed.
+- Global shortcuts are bound in the capture phase (`js/shortcuts.js`) so xterm cannot swallow them. They use `e.code`, not `e.key`, so Option on a Mac works. Bare Alt+letter is avoided because readline owns it; Alt+Shift+letter and Alt+digit are ours. Update the table in `js/palette.js` whenever a binding changes.
+- Close needs a second activation within 3 s unless the session already exited (a close kills the shell, so there is no undo). Exited or ended terminals show a banner, and Enter restarts them in the same folder and under the same name.
+- `fitTab` trims one row when the DOM renderer's rows overflow the pane (fractional cell height). Keep that, or the last line is clipped.
+- Unread marks: a background tab that receives output after the first 700 ms of a connection (to ignore the replay) gets a dot and bumps the `(n)` count in `document.title`.
+- Terminal links: URLs open on click, absolute paths reveal in Files on Ctrl/Cmd-click through `/api/stat`.
+- Per-viewer state (open terminal sids, terminal names, font size, theme, last folder, file prefs) lives in localStorage behind try/catch. Nothing that must persist reliably lives there.
 - Live browser verification uses the gm `playwriter` verbs or the Chrome tools. Do not add a browser dependency to the repo.
 
 ## Working rules
