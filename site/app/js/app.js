@@ -3,8 +3,12 @@ import * as B from './backend.js';
 import { installShortcuts } from './shortcuts.js';
 import { readHash as readHashRouting, buildHash as buildHashRouting, writeHash as writeHashRouting } from './hash-routing.js';
 import { createTerminals } from './terminals.js';
+import { createOverlays } from './palette.js';
+import { applyTheme, cycleThemeMode, setThemeMode, themeMode } from './theme.js';
+import { copyText } from './clipboard.js';
 
-installStyles().catch(() => {});
+applyTheme();
+installStyles().then(applyTheme).catch(() => {});
 
 const { PageHeader, Btn, Spinner, Alert, FileGrid, sortFiles, FileToolbar, RootsPicker, BreadcrumbPath, FileViewer, FilePreviewPane, FilePreviewCode, FilePreviewText, FilePreviewMedia, PromptDialog, ConfirmDialog, DropZone, UploadProgress, BulkBar, toast } = C;
 
@@ -71,7 +75,9 @@ function announce(msg) {
 }
 
 
-async function loadDir(dirPath, { fromHash = false } = {}) {
+const LAST_DIR_KEY = 'agentgui.lastdir';
+
+async function loadDir(dirPath, { fromHash = false, remembered = false } = {}) {
   state.files = state.files || {};
   const myReq = (state.files._reqId = (state.files._reqId || 0) + 1);
   state.files.loading = true; state.files.error = null; render();
@@ -90,9 +96,11 @@ async function loadDir(dirPath, { fromHash = false } = {}) {
     state.files.entries = j.entries || [];
     state.files.roots = j.roots || [];
     state.files.error = null;
+    lsSet(LAST_DIR_KEY, j.path || '');
     if (state.tab === 'files') writeHash({ push: !fromHash });
   } catch (e) {
     if (state.files._reqId !== myReq) return;
+    if (remembered) { lsSet(LAST_DIR_KEY, ''); return loadDir('', { fromHash }); }
     state.files.error = e.status === 403
       ? 'That folder is outside the accessible folders, or access is denied.'
       : (e.status === 404 ? 'That folder no longer exists.' : (e.message || 'Could not list this directory.'));
@@ -550,6 +558,43 @@ function filePreviewPane() {
     onNext: next ? () => openPreview(next) : undefined });
 }
 
+function pickUpload() {
+  if (!state.files.path) return;
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.multiple = true;
+  inp.style.position = 'fixed'; inp.style.opacity = '0';
+  document.body.appendChild(inp);
+  inp.onchange = () => { uploadFiles(inp.files); inp.remove(); };
+  inp.click();
+}
+
+async function copyCurrentPath() {
+  const p = state.files.path;
+  if (!p) return;
+  const ok = await copyText(p);
+  toast({ message: ok ? 'copied ' + p : 'could not copy the path', kind: ok ? 'success' : 'error' });
+}
+
+function terminalHere() {
+  if (!terminals.isEnabled()) { toast({ message: DISABLED_COPY, kind: 'warn' }); return; }
+  terminals.newTerminal({ focus: true, cwd: state.files.path || undefined });
+}
+
+async function openPath(p) {
+  try {
+    const st = await B.statPath(state.backend, p);
+    navTo('files');
+    if (st.dir) { await loadDir(st.path || p); return; }
+    const full = st.path || p;
+    const cut = Math.max(full.lastIndexOf('/'), full.lastIndexOf('\\'));
+    await loadDir(cut > 0 ? full.slice(0, cut) : full.slice(0, cut + 1));
+    const entry = (state.files.entries || []).find((e) => e.path === full || e.path === p);
+    if (entry) openPreview(entry);
+  } catch (e) {
+    toast({ message: e.status === 403 || e.status === 404 ? 'not in an accessible folder: ' + p : (e.message || 'could not open ' + p), kind: 'warn' });
+  }
+}
+
 function fileUp() {
   const f = state.files || {};
   const segs = (f.segments || []);
@@ -563,7 +608,7 @@ function filesMain() {
   const f = state.files || {};
   if (!f.path && !f.loading && !f.error) { Promise.resolve().then(() => { if (!state.files.path && !state.files.loading) loadDir(''); }); }
   const crumb = BreadcrumbPath({
-    root: 'root',
+    root: 'start',
     segments: f.segments || [],
     onNav: (i) => {
       if (i === 0) { loadDir(''); return; }
@@ -642,15 +687,9 @@ function filesMain() {
     right: [
       Btn({ key: 'up', disabled: (f.segments || []).length <= 1, 'aria-label': 'up a directory', onClick: () => fileUp(), children: 'up' }),
       f.path ? Btn({ key: 'newdir', onClick: () => openFileDialog('mkdir'), children: 'new folder' }) : null,
-      f.path ? Btn({ key: 'upload', onClick: () => {
-        const inp = document.createElement('input');
-        inp.type = 'file'; inp.multiple = true;
-        inp.style.position = 'fixed'; inp.style.opacity = '0';
-        document.body.appendChild(inp);
-        inp.onchange = () => { uploadFiles(inp.files); inp.remove(); };
-        inp.click();
-      }, children: 'upload' }) : null,
-
+      f.path ? Btn({ key: 'upload', onClick: pickUpload, children: 'upload' }) : null,
+      f.path ? Btn({ key: 'copypath', onClick: copyCurrentPath, children: 'copy path' }) : null,
+      (f.path && terminals.isEnabled()) ? Btn({ key: 'termhere', onClick: terminalHere, children: 'terminal here' }) : null,
     ].filter(Boolean),
   });
   const droppableBody = f.path && !f.error
@@ -804,14 +843,61 @@ function startBuildFreshnessPoll() {
   }, BUILD_FRESHNESS_POLL_MS);
 }
 
+const overlays = createOverlays(document.getElementById('overlay-root'));
+
 const terminals = createTerminals({
   base: state.backend,
   tabbar: document.getElementById('tabbar'),
+  tools: document.getElementById('tools'),
   host: document.getElementById('term-host'),
   filesRoot: document.getElementById('files-root'),
   onSelect: (id) => navTo(id),
   announce,
+  notify: (opts) => toast(opts),
+  onOpenPath: (p) => openPath(p),
+  handlers: {
+    onTheme: () => { announce('theme ' + cycleThemeMode()); },
+    onPalette: () => openPalette(),
+    onHelp: () => overlays.help(),
+  },
 });
+
+function openPalette() {
+  overlays.palette(() => {
+    const items = [];
+    const add = (group, label, hint, run) => items.push({ group, label, hint, run });
+    const inTerm = state.tab !== 'files' && terminals.has(state.tab);
+    add('Go', 'Files', 'Alt+0', () => navTo('files'));
+    terminals.list().forEach((t, i) => add('Go', t.label + ' (' + t.status + ')', i < 9 ? 'Alt+' + (i + 1) : '', () => navTo(t.id)));
+    if (terminals.isEnabled()) {
+      add('Terminal', 'New terminal', 'Alt+Shift+T', () => terminals.newTerminal({ focus: true }));
+      if (state.files.path) add('Terminal', 'New terminal in the current folder', '', terminalHere);
+    }
+    if (inTerm) {
+      add('Terminal', 'Rename this terminal', 'Alt+Shift+R', () => terminals.renameActive());
+      add('Terminal', 'Search output', 'Ctrl+Shift+F', () => terminals.openSearch());
+      add('Terminal', 'Clear screen and scrollback', '', () => terminals.clearActive());
+      add('Terminal', 'Restart in the same folder', '', () => terminals.restartActive());
+      add('Terminal', 'Close this terminal', 'Alt+Shift+W', () => terminals.closeActive());
+      add('Terminal', 'Larger text', 'Ctrl+Alt+=', () => terminals.adjustFont(1));
+      add('Terminal', 'Smaller text', 'Ctrl+Alt+-', () => terminals.adjustFont(-1));
+      add('Terminal', 'Reset text size', 'Ctrl+Alt+0', () => terminals.adjustFont(0));
+    }
+    for (const mode of ['auto', 'light', 'dark']) {
+      if (mode !== themeMode()) add('Theme', 'Use the ' + mode + ' theme', '', () => { setThemeMode(mode); announce('theme ' + mode); });
+    }
+    if (state.files.path) {
+      add('Files', 'Copy current folder path', '', copyCurrentPath);
+      add('Files', 'Refresh this folder', '', () => loadDir(state.files.path, { fromHash: true }));
+      add('Files', 'Up one folder', 'Backspace', () => { navTo('files'); fileUp(); });
+      add('Files', 'Upload files here', '', () => { navTo('files'); pickUpload(); });
+      add('Files', 'New folder', '', () => { navTo('files'); openFileDialog('mkdir'); });
+    }
+    for (const r of (state.files.roots || [])) add('Folder', r, '', () => { navTo('files'); loadDir(r); });
+    add('Help', 'Keyboard shortcuts', '?', () => overlays.help());
+    return items;
+  });
+}
 
 function applyHealth() {
   const ok = state.health.status === 'ok';
@@ -852,6 +938,8 @@ async function init() {
   if (wantsFiles && hp.dir) {
     if (hp.filter) state.files.filter = hp.filter;
     loadDir(hp.dir, { fromHash: true }).then(() => restoreFileFromHash(hp.file));
+  } else if (wantsFiles && lsGet(LAST_DIR_KEY)) {
+    loadDir(lsGet(LAST_DIR_KEY), { fromHash: true, remembered: true });
   }
   navTo('files', { writeHash: false, push: false });
   await terminals.restore();
@@ -882,7 +970,27 @@ B.onSessionExpired(() => {
   render();
 });
 
-installShortcuts({ state, announce, closeFileDialog, filesMarked, clearFileSelection, previewNeighbours, openPreview });
+installShortcuts({
+  state, announce, closeFileDialog, filesMarked, clearFileSelection, previewNeighbours, openPreview,
+  actions: {
+    overlayOpen: () => overlays.isOpen(),
+    goFiles: () => navTo('files'),
+    goTerminal: (n) => { const t = terminals.list()[n - 1]; if (t) navTo(t.id); },
+    newTerminal: () => {
+      if (state.tab === 'files' && state.files.path) terminalHere();
+      else if (terminals.isEnabled()) terminals.newTerminal({ focus: true });
+    },
+    closeTerminal: () => terminals.closeActive(),
+    renameTerminal: () => terminals.renameActive(),
+    palette: () => openPalette(),
+    cycle: (d) => terminals.cycle(d),
+    terminalActive: () => state.tab !== 'files' && terminals.has(state.tab),
+    searchTerminal: () => terminals.openSearch(),
+    font: (d) => terminals.adjustFont(d),
+    help: () => overlays.help(),
+    filesUp: () => fileUp(),
+  },
+});
 
 hydratePrefs();
 render = mount(document.getElementById('files-root'), view);

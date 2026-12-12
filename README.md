@@ -2,7 +2,7 @@
 
 A multi-tab terminal host with a file manager, in one Node process and one HTML page.
 
-- **Terminals**: open as many as you need from the `+` button. Each is a real PTY (via `tt-native`) streamed to an xterm.js tab. Output is fanned out to every attached client, late joiners get the last 256 KiB of screen, resizes follow the browser pane, Ctrl+C reaches the foreground job, and exit codes are shown in the tab.
+- **Terminals**: open as many as you need from the `+` button. Each is a real PTY (via `tt-native`) streamed to an xterm.js tab. Output is fanned out to every attached client, late joiners get the last 256 KiB of screen, resizes follow the browser pane, Ctrl+C reaches the foreground job, and exit codes are shown in the tab. Tabs show a status dot and an unread marker, can be renamed (double-click), reordered (drag) and jumped to with Alt+1..9. A command palette (Alt+Shift+P) and a shortcut sheet (`?`) list everything; output search (Ctrl+Shift+F), clickable URLs and paths, text zoom, light and dark themes and a touch key bar are built in. Files can open a terminal in the current folder.
 - **Files**: a folder browser with rename, move, delete (soft, restorable), new folder, upload, preview, and download.
 
 ## Run

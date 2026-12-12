@@ -105,6 +105,23 @@ test('file manager list works under auth', async () => {
   assert.ok(names.includes('terminal.js'), 'lib listing includes terminal.js');
 });
 
+test('listing with no dir lands in STARTUP_CWD', async () => {
+  const r = await api(server, 'GET', '/api/list');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.path, root);
+});
+
+test('terminal create honours an allowed cwd and ignores a forbidden one', async () => {
+  const inside = await api(server, 'POST', '/api/terminal/sessions', { cols: 80, rows: 24, cwd: path.join(root, 'lib') });
+  assert.equal(inside.status, 200);
+  assert.equal(inside.json.cwd, path.join(root, 'lib'));
+  const outside = await api(server, 'POST', '/api/terminal/sessions', { cols: 80, rows: 24, cwd: '/etc' });
+  assert.equal(outside.status, 200);
+  assert.notEqual(outside.json.cwd, '/etc');
+  await api(server, 'DELETE', `/api/terminal/sessions/${inside.json.sid}`);
+  await api(server, 'DELETE', `/api/terminal/sessions/${outside.json.sid}`);
+});
+
 test('several terminals run independently', async () => {
   const a = await api(server, 'POST', '/api/terminal/sessions', { cols: 90, rows: 26 });
   const b = await api(server, 'POST', '/api/terminal/sessions', { cols: 90, rows: 26 });

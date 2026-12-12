@@ -125,11 +125,11 @@ export async function listTerminals(base) {
   return Array.isArray(j) ? j : [];
 }
 
-export async function createTerminal(base, { cols, rows }) {
+export async function createTerminal(base, { cols, rows, cwd }) {
   const r = await authedFetch(base + '/api/terminal/sessions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cols, rows }),
+    body: JSON.stringify({ cols, rows, cwd }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || ('terminal: ' + r.status)); e.status = r.status; throw e; }
