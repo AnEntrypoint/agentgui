@@ -111,3 +111,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .tab-rename { margin: 4px 6px; }
 .help:focus { outline: none; }
 .help h3:first-of-type { margin-top: 4px; }
+
+html.ds-247420 .ds-preview-code, html.ds-247420 .ds-preview-text { background: var(--bg-2); color: var(--fg); border: 1px solid color-mix(in oklab, var(--fg) 12%, var(--bg-2)); }
+html.ds-247420 .ds-preview-code code, html.ds-247420 .ds-preview-text code { color: var(--fg); }
+html.ds-247420 .ds-preview-gutter { color: var(--fg-3); }
